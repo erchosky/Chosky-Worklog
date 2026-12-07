@@ -13,6 +13,10 @@ La versión 0.1.0 incluye persistencia, copias de seguridad y un panel temporal.
 
 ---
 
+## Por dónde empezaría
+
+Para ver cómo encajan las piezas, yo haría una sesión corta con un proyecto inventado, metería una pausa y miraría la línea temporal después. El apartado de privacidad cuenta cuándo entra en juego el modo estricto. Dejé también las limitaciones de los informes en la documentación.
+
 ## Estado
 
 Versión 0.1.0. El núcleo nativo, las sesiones, la persistencia, las capturas,
