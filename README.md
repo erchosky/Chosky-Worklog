@@ -1,5 +1,10 @@
 # Chosky Worklog
 
+La idea de este proyecto es llevar un registro de cuánto tiempo estoy trabajando y en qué, sin tener que ir apuntándolo todo manualmente. Es una app para Mac que utiliza ActivityWatch y organiza la actividad por sesiones.
+
+Puedes empezar y parar sesiones, consultar una línea temporal, generar informes y guardar copias. También tiene capturas, pero en el modo estricto deja de registrar cuando estás fuera de una sesión o en pausa. Todo se guarda en local.
+
+
 Registro local de trabajo para macOS construido sobre ActivityWatch. Reúne sesiones, seguimiento de actividad, capturas e informes en una aplicación nativa.
 
 La versión 0.1.0 incluye persistencia, copias de seguridad y un panel temporal. Revisa [las limitaciones conocidas](docs/KNOWN_LIMITATIONS.md) antes de utilizar sus informes como evidencia contractual.
