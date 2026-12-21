@@ -159,5 +159,4 @@ shasum -a 256 -c dist/checksums.txt
 - Caches, logs, temporales, ZIP anteriores y basura de macOS/editor.
 - Secretos y credenciales; no se detectó ninguno necesario para el proyecto.
 
-Consulta `ARCHIVE_EXCLUSIONS.txt`, `ARCHIVE_MANIFEST.md`,
-`PROJECT_SERVICES.md` y `docs/ARCHIVE_AUDIT.md` para el detalle.
+Consulta `ARCHIVE_EXCLUSIONS.txt` y `PROJECT_SERVICES.md` para el detalle.

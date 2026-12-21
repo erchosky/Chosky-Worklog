@@ -22,8 +22,7 @@ Para ver cómo encajan las piezas, yo haría una sesión corta con un proyecto i
 Versión 0.1.0. El núcleo nativo, las sesiones, la persistencia, las capturas,
 ActivityWatch, los informes, los backups y el panel temporal están
 implementados. Consulta [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) antes
-de usarla como evidencia contractual. La auditoría correctiva más reciente está
-en [AUDIT_2026-07-31.md](docs/AUDIT_2026-07-31.md).
+de usarla como evidencia contractual.
 
 ## Compilación
 
