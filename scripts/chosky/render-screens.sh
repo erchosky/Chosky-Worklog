@@ -15,7 +15,7 @@ rm "$OUTPUT/Sources/ChoskyWorklogApp.swift"
 cp "$ROOT/ChoskyWorklog/Tests/ShowcaseRenderer.swift" "$OUTPUT/Sources/"
 
 swiftc -parse-as-library -module-cache-path "$OUTPUT/ModuleCache" \
-  -I "$OUTPUT/CSQLite" -lsqlite3 "$OUTPUT"/Sources/*.swift -o "$OUTPUT/render"
+  -I "$OUTPUT/CSQLite" -lsqlite3 "$OUTPUT"/Sources/*.swift "$OUTPUT"/Sources/Views/*.swift -o "$OUTPUT/render"
 
 mkdir "$OUTPUT/home"
 CFFIXED_USER_HOME="$OUTPUT/home" "$OUTPUT/render" "$DESTINATION"
