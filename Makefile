@@ -240,7 +240,7 @@ clean-auto:
 	rm -rIv **/aw-android/mobile/build
 
 # Chosky Worklog native macOS shell
-.PHONY: chosky-fetch-resources chosky-build chosky-test chosky-package
+.PHONY: chosky-fetch-resources chosky-build chosky-test chosky-package chosky-screens
 
 chosky-fetch-resources:
 	./scripts/chosky/fetch-activitywatch-resources.sh
@@ -255,3 +255,6 @@ chosky-test:
 
 chosky-package:
 	./scripts/chosky/package.sh
+
+chosky-screens:
+	./scripts/chosky/render-screens.sh

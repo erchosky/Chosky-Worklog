@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Charts
 import SwiftUI
 import WebKit
 
@@ -41,6 +42,12 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
         case .settings: "gearshape"
         }
     }
+
+    static let groups: [(title: String, items: [SidebarDestination])] = [
+        ("Trabajo", [.today, .active, .history, .calendar, .clients]),
+        ("Evidencias", [.screenshots, .activity, .deliverables, .reports, .sharing]),
+        ("Sistema", [.privacy, .storage, .permissions, .diagnostics, .settings])
+    ]
 }
 
 struct RootView: View {
@@ -51,9 +58,15 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(SidebarDestination.allCases, selection: $selection) { item in
-                Label(item.rawValue, systemImage: item.symbol)
-                    .tag(item)
+            List(selection: $selection) {
+                ForEach(SidebarDestination.groups, id: \.title) { group in
+                    Section(group.title) {
+                        ForEach(group.items) { item in
+                            Label(item.rawValue, systemImage: item.symbol)
+                                .tag(item)
+                        }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(min: 205, ideal: 225)
             .safeAreaInset(edge: .bottom) {
@@ -301,6 +314,25 @@ struct MetricTile: View {
     }
 }
 
+/// Reparto del tiempo de un grupo de sesiones. Lo que no encaja en ninguna categoría se dice, no se reparte.
+struct TimeBreakdown {
+    var active: TimeInterval = 0
+    var afk: TimeInterval = 0
+    var paused: TimeInterval = 0
+    var elapsed: TimeInterval = 0
+
+    init(_ sessions: [SessionRecord]) {
+        for session in sessions {
+            active += session.activeSeconds
+            afk += session.afkSeconds
+            paused += session.pausedSeconds + session.suspendedSeconds
+            elapsed += session.elapsed
+        }
+    }
+
+    var unattributed: TimeInterval { max(0, elapsed - active - afk - paused) }
+}
+
 struct TodayView: View {
     @EnvironmentObject private var sessions: SessionManager
 
@@ -309,41 +341,39 @@ struct TodayView: View {
     }
 
     var body: some View {
+        let today = todaySessions
+        let breakdown = TimeBreakdown(today)
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack {
-                    MetricTile(
-                        title: "Registrado",
-                        value: todaySessions.reduce(0) { $0 + $1.elapsed }.worklogDuration,
-                        symbol: "clock"
-                    )
-                    MetricTile(
-                        title: "Activo",
-                        value: todaySessions.reduce(0) { $0 + $1.activeSeconds }.worklogDuration,
-                        symbol: "hand.tap"
-                    )
-                    MetricTile(
-                        title: "AFK",
-                        value: todaySessions.reduce(0) { $0 + $1.afkSeconds }.worklogDuration,
-                        symbol: "moon"
-                    )
-                    MetricTile(
-                        title: "Pausado",
-                        value: todaySessions.reduce(0) { $0 + $1.pausedSeconds }.worklogDuration,
-                        symbol: "pause"
-                    )
+                    MetricTile(title: "Registrado", value: breakdown.elapsed.worklogDuration, symbol: "clock")
+                    MetricTile(title: "Activo", value: breakdown.active.worklogDuration, symbol: "hand.tap")
+                    MetricTile(title: "Ausente", value: breakdown.afk.worklogDuration, symbol: "moon")
+                    MetricTile(title: "Pausado", value: breakdown.paused.worklogDuration, symbol: "pause")
                 }
-                Text("Sesiones de hoy").font(.title2.bold())
-                if todaySessions.isEmpty {
-                    ContentUnavailableView(
-                        "Todavía no hay sesiones",
-                        systemImage: "clock.badge.questionmark",
-                        description: Text("Inicia trabajo para registrar tiempo y actividad.")
-                    )
-                } else {
-                    ForEach(todaySessions) { session in
-                        SessionRow(session: session)
+                if !today.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Tu día").font(.title2.bold())
+                        DayTimeline(sessions: today)
                     }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Sesiones de hoy").font(.title2.bold())
+                    if today.isEmpty {
+                        ContentUnavailableView(
+                            "Todavía no hay sesiones",
+                            systemImage: "clock.badge.questionmark",
+                            description: Text("Inicia trabajo para registrar tiempo y actividad.")
+                        )
+                    } else {
+                        ForEach(today) { session in
+                            SessionRow(session: session)
+                            if session.id != today.last?.id { Divider() }
+                        }
+                    }
+                }
+                if !sessions.sessions.isEmpty {
+                    WeekChart(sessions: sessions.sessions)
                 }
                 Text("El tiempo activo indica presencia de actividad de entrada; no equivale por sí solo a productividad.")
                     .font(.footnote)
@@ -354,34 +384,185 @@ struct TodayView: View {
     }
 }
 
+/// Las sesiones del día colocadas en su hora. El color es el del proyecto y el nombre va en la fila de abajo.
+struct DayTimeline: View {
+    @EnvironmentObject private var manager: SessionManager
+    let sessions: [SessionRecord]
+
+    var body: some View {
+        let range = hours
+        VStack(spacing: 6) {
+            GeometryReader { geometry in
+                ZStack(alignment: .topLeading) {
+                    ForEach(range, id: \.self) { hour in
+                        Rectangle()
+                            .fill(.quaternary)
+                            .frame(width: 1)
+                            .offset(x: position(ofHour: Double(hour), in: range, width: geometry.size.width))
+                    }
+                    ForEach(sessions) { session in
+                        let start = position(of: session.startedAt, in: range, width: geometry.size.width)
+                        let end = position(of: session.endedAt ?? Date(), in: range, width: geometry.size.width)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(manager.color(of: session))
+                            .frame(width: max(3, end - start), height: 26)
+                            .offset(x: start, y: 5)
+                            .help("\(manager.title(of: session)) · \(session.elapsed.worklogDuration)")
+                            .accessibilityLabel("\(manager.title(of: session)), \(session.elapsed.worklogDuration)")
+                    }
+                }
+            }
+            .frame(height: 36)
+            HStack {
+                ForEach(range, id: \.self) { hour in
+                    Text(String(format: "%02d", hour % 24))
+                    if hour != range.upperBound { Spacer(minLength: 0) }
+                }
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var hours: ClosedRange<Int> {
+        let calendar = Calendar.current
+        let first = sessions.map { calendar.component(.hour, from: $0.startedAt) }.min() ?? 8
+        let last = sessions.map { session -> Int in
+            let end = session.endedAt ?? Date()
+            return calendar.isDate(end, inSameDayAs: session.startedAt)
+                ? calendar.component(.hour, from: end) + 1
+                : 24
+        }.max() ?? 18
+        let lower = min(first, 16)
+        return lower...min(24, max(last, lower + 8))
+    }
+
+    private func position(of date: Date, in range: ClosedRange<Int>, width: CGFloat) -> CGFloat {
+        let midnight = Calendar.current.startOfDay(for: sessions.first?.startedAt ?? date)
+        return position(ofHour: date.timeIntervalSince(midnight) / 3600, in: range, width: width)
+    }
+
+    private func position(ofHour hour: Double, in range: ClosedRange<Int>, width: CGFloat) -> CGFloat {
+        let share = (hour - Double(range.lowerBound)) / Double(range.count - 1)
+        return width * CGFloat(min(1, max(0, share)))
+    }
+}
+
+/// Horas de los últimos siete días, separadas por lo que se registró de verdad.
+struct WeekChart: View {
+    let sessions: [SessionRecord]
+
+    private struct Slice: Identifiable {
+        let id = UUID()
+        let day: Date
+        let kind: String
+        let hours: Double
+    }
+
+    var body: some View {
+        let slices = slices
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Últimos 7 días").font(.title2.bold())
+            Chart(slices) { slice in
+                BarMark(
+                    x: .value("Día", slice.day, unit: .day),
+                    y: .value("Horas", slice.hours),
+                    width: .ratio(0.5)
+                )
+                .foregroundStyle(by: .value("Tipo", slice.kind))
+            }
+            .chartForegroundStyleScale([
+                "Activo": Color.accentColor,
+                "Ausente": Color.orange,
+                "Pausado": Color.secondary.opacity(0.55),
+                "Sin clasificar": Color.secondary.opacity(0.25)
+            ])
+            .chartXAxis {
+                AxisMarks(values: .stride(by: .day)) { _ in
+                    AxisValueLabel(format: .dateTime.weekday(.abbreviated).day(), centered: true)
+                }
+            }
+            .chartYAxis {
+                AxisMarks { value in
+                    AxisGridLine()
+                    AxisValueLabel {
+                        if let hours = value.as(Double.self) { Text("\(hours.formatted()) h") }
+                    }
+                }
+            }
+            .frame(height: 190)
+        }
+    }
+
+    private var slices: [Slice] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        return (0..<7).reversed().flatMap { offset -> [Slice] in
+            guard let day = calendar.date(byAdding: .day, value: -offset, to: today) else { return [] }
+            let total = TimeBreakdown(sessions.filter { calendar.isDate($0.startedAt, inSameDayAs: day) })
+            return [
+                Slice(day: day, kind: "Activo", hours: total.active / 3600),
+                Slice(day: day, kind: "Ausente", hours: total.afk / 3600),
+                Slice(day: day, kind: "Pausado", hours: total.paused / 3600),
+                Slice(day: day, kind: "Sin clasificar", hours: total.unattributed / 3600)
+            ]
+        }
+    }
+}
+
+extension SessionManager {
+    func project(of session: SessionRecord) -> ProjectRecord? {
+        projects.first { $0.id == session.projectID }
+    }
+
+    func color(of session: SessionRecord) -> Color {
+        project(of: session).map { Color(hex: $0.color) } ?? .secondary
+    }
+
+    func title(of session: SessionRecord) -> String {
+        if !session.description.isEmpty { return session.description }
+        return tasks.first { $0.id == session.taskID }?.name ?? "Sesión"
+    }
+}
+
 struct SessionRow: View {
     @EnvironmentObject private var sessions: SessionManager
     let session: SessionRecord
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: session.state == .running ? "record.circle" : "clock")
-                .font(.title2)
+            RoundedRectangle(cornerRadius: 2)
+                .fill(sessions.color(of: session))
+                .frame(width: 4, height: 34)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(session.description.isEmpty ? taskName : session.description)
+                Text(sessions.title(of: session))
                     .font(.headline)
-                Text(session.startedAt.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption)
+                    .lineLimit(1)
+                Text(details)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
             Spacer()
-            Text(session.elapsed.worklogDuration).monospacedDigit()
-            Text(session.state.label)
-                .font(.caption)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.quaternary, in: Capsule())
+            if session.state != .finished {
+                Label(session.state.label, systemImage: session.state == .running ? "record.circle" : "circle.dashed")
+                    .font(.callout)
+            }
+            Text(session.elapsed.worklogDuration)
+                .font(.title3)
+                .monospacedDigit()
         }
         .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
     }
 
-    private var taskName: String {
-        sessions.tasks.first(where: { $0.id == session.taskID })?.name ?? "Sesión"
+    private var details: String {
+        let start = session.startedAt.formatted(date: .omitted, time: .shortened)
+        let end = session.endedAt?.formatted(date: .omitted, time: .shortened) ?? "ahora"
+        let project = sessions.project(of: session)?.name
+        return ["\(start) – \(end)", project].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -398,11 +579,16 @@ struct ActiveSessionView: View {
                         Text(session.elapsed.worklogDuration)
                             .font(.system(size: 54, weight: .semibold, design: .rounded))
                             .monospacedDigit()
-                        Text(session.state.label)
-                            .font(.headline)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(sessions.title(of: session)).font(.title3.bold())
+                            Text([session.state.label, sessions.project(of: session)?.name]
+                                .compactMap { $0 }
+                                .joined(separator: " · "))
+                                .foregroundStyle(.secondary)
+                        }
                         HStack {
                             MetricTile(title: "Activo", value: session.activeSeconds.worklogDuration, symbol: "hand.tap")
-                            MetricTile(title: "AFK", value: session.afkSeconds.worklogDuration, symbol: "moon")
+                            MetricTile(title: "Ausente", value: session.afkSeconds.worklogDuration, symbol: "moon")
                             MetricTile(title: "Pausado", value: session.pausedSeconds.worklogDuration, symbol: "pause")
                             MetricTile(title: "Capturas", value: "\(session.screenshotCount)", symbol: "camera")
                         }
@@ -466,14 +652,46 @@ struct ActiveSessionView: View {
 
 struct HistoryView: View {
     @EnvironmentObject private var sessions: SessionManager
+    @State private var search = ""
+
+    private var days: [(day: Date, sessions: [SessionRecord])] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        let matches = sessions.sessions.filter { session in
+            query.isEmpty
+                || sessions.title(of: session).localizedStandardContains(query)
+                || (sessions.project(of: session)?.name.localizedStandardContains(query) ?? false)
+                || session.tags.contains { $0.localizedStandardContains(query) }
+        }
+        return Dictionary(grouping: matches) { Calendar.current.startOfDay(for: $0.startedAt) }
+            .map { (day: $0.key, sessions: $0.value) }
+            .sorted { $0.day > $1.day }
+    }
 
     var body: some View {
-        List(sessions.sessions) { session in
-            SessionRow(session: session)
+        let days = days
+        List {
+            ForEach(days, id: \.day) { day in
+                Section {
+                    ForEach(day.sessions) { SessionRow(session: $0) }
+                } header: {
+                    HStack {
+                        Text(day.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        Spacer()
+                        Text(TimeBreakdown(day.sessions).elapsed.worklogDuration).monospacedDigit()
+                    }
+                }
+            }
         }
+        .searchable(text: $search, prompt: "Buscar por tarea, proyecto o etiqueta")
         .overlay {
             if sessions.sessions.isEmpty {
-                ContentUnavailableView("Sin historial", systemImage: "clock.arrow.circlepath")
+                ContentUnavailableView(
+                    "Sin historial",
+                    systemImage: "clock.arrow.circlepath",
+                    description: Text("Las sesiones que termines aparecerán aquí, agrupadas por día.")
+                )
+            } else if days.isEmpty {
+                ContentUnavailableView.search(text: search)
             }
         }
     }
